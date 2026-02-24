@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>心安應援團 Beta | 722血壓日誌</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body { background-color: #fefaf6; color: #475569; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; }
+        .card { background: white; border-radius: 24px; box-shadow: 0 10px 30px rgba(249, 115, 22, 0.05); border: 1px solid #fff7ed; }
+        .input-std { background: #fffcf9; border: 2px solid #ffedd5; border-radius: 12px; padding: 12px; font-weight: 700; width: 100%; transition: all 0.3s; }
+        .input-std:focus { border-color: #f97316; background: white; outline: none; ring: 4px rgba(249, 115, 22, 0.1); }
+        .btn-tag { flex:1; padding: 10px; border-radius: 12px; font-size: 0.9rem; font-weight: 800; border: 2px solid #ffedd5; background: #fffcf9; color: #94a3b8; }
+        .btn-tag.active { background: #f97316; color: white; border-color: #f97316; box-shadow: 0 4px 12px rgba(249, 115, 22, 0.3); }
+        .pp-badge { padding: 2px 8px; border-radius: 8px; font-weight: 800; font-size: 0.75rem; }
+        .status-good { background-color: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+        .status-warn { background-color: #fff7ed; color: #c2410c; border: 1px solid #ffedd5; }
+        .capsule-guide { font-size: 0.75rem; font-weight: 800; padding: 3px 12px; border-radius: 99px; }
+        @media print { .no-print { display: none !important; } }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-8 no-print flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-orange-100 pb-6 text-left">
+            <div>
+                <h1 class="text-5xl font-black text-slate-800 tracking-tighter">心安應援團</h1>
+                <div class="flex flex-wrap items-center gap-3 mt-4">
+                    <p class="text-emerald-600 font-bold text-lg tracking-normal mr-2 underline decoration-emerald-200 decoration-2 font-mono">722血壓日誌</p>
+                    <div class="flex gap-2">
+                        <span class="capsule-guide bg-orange-100 text-orange-600 border border-orange-200 shadow-sm">7=連續7天</span>
+                        <span class="capsule-guide bg-emerald-100 text-emerald-600 border border-emerald-200 shadow-sm">2=早晚共2次</span>
+                        <span class="capsule-guide bg-orange-100 text-orange-600 border border-orange-200 shadow-sm">2=每次量測2回取平均</span>
+                    </div>
+                </div>
+            </div>
+            <div class="flex items-center gap-4 text-right">
+                <div class="bg-white px-5 py-1.5 rounded-2xl border border-orange-100 shadow-sm">
+                    <span class="text-[10px] text-slate-400 font-bold block italic uppercase tracking-widest">Beta Streak</span>
+                    <span id="streak-days" class="text-2xl font-black text-orange-500">0</span>
+                </div>
+                <button onclick="exportCSV()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded-2xl font-bold text-sm shadow-lg shadow-emerald-100 transition active:scale-95">匯出 CSV 報告</button>
+            </div>
+        </header>
+
+        <div class="card p-6 mb-8 border-l-8 border-emerald-500 shadow-lg">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-black text-slate-800 tracking-tighter uppercase">📊 本週 722 達成進度</h3>
+                <span id="completion-rate" class="text-sm font-bold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full">達成率 0%</span>
+            </div>
+            <div id="progress-grid" class="grid grid-cols-7 gap-2">
+                </div>
+            <p class="text-[10px] text-slate-400 mt-4 italic">* 橘色代表已完成。持續 7 天量測是最好的預防！</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div class="lg:col-span-4 space-y-6 no-print">
+                <div class="card p-6 border-t-8 border-orange-400 shadow-xl shadow-orange-50/50">
+                    <div class="flex gap-2 mb-6">
+                        <button id="tag-m" onclick="updateByTag('晨間')" class="btn-tag active">🌅 晨間量測</button>
+                        <button id="tag-e" onclick="updateByTag('晚間')" class="btn-tag">🌙 晚間量測</button>
+                    </div>
+                    
+                    <div class="space-y-4">
+                        <input type="datetime-local" id="m-time" class="input-std text-sm font-mono text-center shadow-inner">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-center text-[10px] font-black text-slate-400 mb-1 uppercase tracking-widest">SYS (收縮壓)</label>
+                                <input type="number" id="sys" oninput="calcPP()" placeholder="120" class="input-std text-3xl text-center">
+                            </div>
+                            <div>
+                                <label class="block text-center text-[10px] font-black text-slate-400 mb-1 uppercase tracking-widest">DIA (舒張壓)</label>
+                                <input type="number" id="dia" oninput="calcPP()" placeholder="80" class="input-std text-3xl text-center">
+                            </div>
+                        </div>
+
+                        <div id="pp-live" class="hidden p-4 rounded-2xl bg-orange-50/50 border border-orange-100 flex justify-between items-center transition-all">
+                            <div>
+                                <span class="text-[10px] font-black text-orange-400 block uppercase italic tracking-tighter">Vascular Elasticity</span>
+                                <span id="pp-status" class="text-xs font-bold text-orange-600 italic">--</span>
+                            </div>
+                            <span id="pp-val" class="text-4xl font-black text-orange-500">--</span>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-4">
+                            <input type="number" id="pulse" placeholder="心率" class="input-std text-lg text-center">
+                            <input type="text" id="note" placeholder="備註症狀" class="input-std text-sm font-normal">
+                        </div>
+
+                        <button onclick="saveData()" class="w-full bg-orange-500 hover:bg-orange-600 text-white font-black py-4 rounded-2xl transition shadow-xl shadow-orange-100 text-xl tracking-widest active:scale-95">
+                            應援存檔
+                        </button>
+                    </div>
+                </div>
+
+                <div id="ai-message" class="card p-5 bg-emerald-50 border-emerald-100 hidden">
+                    <div class="flex items-center">
+                        <span class="text-3xl mr-3">✨</span>
+                        <p id="ai-text" class="text-sm font-bold text-emerald-700 leading-relaxed italic"></p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-8 space-y-6">
+                <div class="card p-6 border-t-8 border-emerald-400">
+                    <div class="h-64"><canvas id="healthChart"></canvas></div>
+                </div>
+
+                <div class="card p-6 overflow-hidden">
+                    <h3 class="text-xl font-black text-slate-800 tracking-tighter mb-4 border-b pb-2">居家量測日誌</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm font-medium">
+                            <thead>
+                                <tr class="text-slate-400 border-b italic text-xs uppercase tracking-widest">
+                                    <th class="pb-3">測量時間</th>
+                                    <th>時段</th>
+                                    <th>血壓 (PP)</th>
+                                    <th>脈搏</th>
+                                    <th>備註</th>
+                                </tr>
+                            </thead>
+                            <tbody id="log-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="mt-8 p-6 bg-orange-50/50 rounded-2xl border border-orange-100">
+                        <h4 class="text-sm font-black text-orange-700 mb-4 flex items-center uppercase tracking-widest">🛡️ 健康解碼</h4>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="bg-white p-3 rounded-xl border border-orange-50 text-[11px] leading-relaxed">
+                                <span class="font-bold text-slate-700">收縮壓與舒張壓：</span> 居家平均值建議 <span class="text-emerald-600 font-bold">130/80 mmHg</span> 以下。若偏高，代表身體提醒您要適時休息與喝水喔！
+                            </div>
+                            <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-100 text-[11px] leading-relaxed">
+                                <span class="font-bold text-emerald-800">脈壓差 (PP)：</span> 數值在 <span class="font-bold underline">40~60</span> 之間血管最具彈性。若長期 > 60 則可能是血管稍微變硬的暖心提醒。
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'heartsafe_beta_final';
+        let logs = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+        let activeTag = '晨間';
+        let chart = null;
+
+        // --- 3. 新增：渲染進度追蹤器 ---
+        function renderProgress() {
+            const grid = document.getElementById('progress-grid');
+            const rateText = document.getElementById('completion-rate');
+            grid.innerHTML = '';
+            
+            const today = new Date();
+            const dayLabels = ['日', '一', '二', '三', '四', '五', '六'];
+            let completedCount = 0;
+
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date();
+                d.setDate(today.getDate() - i);
+                const dateStr = d.toISOString().split('T')[0];
+                const dayOfWeek = dayLabels[d.getDay()];
+
+                const hasMorning = logs.some(l => l.displayTime.startsWith(dateStr) && l.tag === '晨間');
+                const hasEvening = logs.some(l => l.displayTime.startsWith(dateStr) && l.tag === '晚間');
+                if (hasMorning) completedCount++;
+                if (hasEvening) completedCount++;
+
+                grid.innerHTML += `
+                    <div class="flex flex-col items-center gap-2">
+                        <span class="text-[10px] font-bold text-slate-400">${dayOfWeek}</span>
+                        <div class="flex flex-col gap-1 w-full">
+                            <div class="h-3 rounded-sm ${hasMorning ? 'bg-orange-500' : 'bg-slate-100'} shadow-inner" title="${dateStr} 晨間"></div>
+                            <div class="h-3 rounded-sm ${hasEvening ? 'bg-orange-500' : 'bg-slate-100'} shadow-inner" title="${dateStr} 晚間"></div>
+                        </div>
+                    </div>
+                `;
+            }
+            const rate = Math.round((completedCount / 14) * 100);
+            rateText.innerText = `本週達成率 ${rate}%`;
+        }
+
+        function calcPP() {
+            const s = parseInt(document.getElementById('sys').value), d = parseInt(document.getElementById('dia').value);
+            const box = document.getElementById('pp-live'), val = document.getElementById('pp-val'), status = document.getElementById('pp-status');
+            if (s && d) {
+                const pp = s - d; box.classList.remove('hidden'); val.innerText = pp;
+                if (pp > 60) { status.innerText = "應援提醒：彈性稍低"; val.className = "text-4xl font-black text-orange-600"; }
+                else { status.innerText = "狀態：彈性理想"; val.className = "text-4xl font-black text-emerald-600"; }
+            } else box.classList.add('hidden');
+        }
+
+        function initAutoSetup() {
+            const now = new Date(); activeTag = (now.getHours() >= 12) ? '晚間' : '晨間';
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.getElementById('m-time').value = now.toISOString().slice(0, 16);
+            updateTagUI(); 
+            render(); 
+            updateStreak();
+            renderProgress(); // 初始化進度條
+        }
+
+        function updateTagUI() {
+            document.getElementById('tag-m').className = activeTag === '晨間' ? "btn-tag active" : "btn-tag";
+            document.getElementById('tag-e').className = activeTag === '晚間' ? "btn-tag active" : "btn-tag";
+        }
+
+        function updateByTag(t) {
+            activeTag = t; updateTagUI();
+            const date = document.getElementById('m-time').value.split('T')[0];
+            document.getElementById('m-time').value = `${date}T${t==='晨間'?'08:00':'21:00'}`;
+        }
+
+        // --- 3. 修改後的 saveData 函數 ---
+        function saveData() {
+            const s = parseInt(document.getElementById('sys').value), 
+                  d = parseInt(document.getElementById('dia').value), 
+                  p = parseInt(document.getElementById('pulse').value), 
+                  time = document.getElementById('m-time').value;
+
+            if(!s || !d || !p) return alert("主人，請填寫完整數據，讓我為您加油！");
+
+            logs.push({ 
+                ts: new Date(time).getTime(), 
+                displayTime: time.replace('T', ' '), 
+                tag: activeTag, sys: s, dia: d, pulse: p, pp: s - d, 
+                note: document.getElementById('note').value || "-" 
+            });
+
+            logs.sort((a,b) => a.ts - b.ts);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+
+            // 🌟 觸發噴彩帶特效！
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 },
+                colors: ['#f97316', '#10b981', '#fbbf24']
+            });
+
+            showAIMessage(s, d);
+            render();
+            renderProgress(); // 更新進度條
+            updateStreak();
+
+            ["sys", "dia", "pulse", "note"].forEach(id => document.getElementById(id).value = '');
+            document.getElementById('pp-live').classList.add('hidden');
+        }
+
+        function showAIMessage(s, d) {
+            const msgBox = document.getElementById('ai-message'), msgText = document.getElementById('ai-text');
+            msgBox.classList.remove('hidden');
+            msgText.innerText = (s >= 130 || d >= 80) ? "今日數據稍微高了點，別擔心，我會陪您觀察。現在請深呼吸休息一下吧！" : "太棒了！數據非常平穩。感謝您對健康的堅持，這是最好的禮物。";
+        }
+
+        function updateStreak() {
+            const dates = [...new Set(logs.map(l => l.displayTime.split(' ')[0]))];
+            document.getElementById('streak-days').innerText = dates.length;
+        }
+
+        function render() {
+            const body = document.getElementById('log-body'); body.innerHTML = '';
+            [...logs].reverse().slice(0, 15).forEach(l => {
+                const isHigh = l.sys >= 130 || l.dia >= 80;
+                body.innerHTML += `<tr class="hover:bg-orange-50/30 transition border-b border-orange-50/50">
+                    <td class="py-4 font-mono text-slate-400 text-[10px]">${l.displayTime.slice(5)}</td>
+                    <td class="font-bold text-slate-600 text-xs">${l.tag}</td>
+                    <td class="font-black ${isHigh ? 'text-orange-500' : 'text-slate-800'} text-base">${l.sys}/${l.dia} <span class="pp-badge ${l.pp > 60 ? 'status-warn' : 'status-good'} ml-2">PP:${l.pp}</span></td>
+                    <td class="text-slate-500 font-mono font-bold">${l.pulse}</td>
+                    <td class="text-slate-400 font-bold text-[10px] truncate max-w-[100px]">${l.note}</td>
+                </tr>`;
+            });
+            updateChart();
+        }
+
+        function updateChart() {
+            const ctx = document.getElementById('healthChart').getContext('2d');
+            const ds = logs.slice(-12); if(chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ds.map(l => l.displayTime.slice(5, 11)),
+                    datasets: [
+                        { label: '收縮壓', data: ds.map(l => l.sys), borderColor: '#f97316', tension: 0.3, pointRadius: 4, borderWidth: 3 },
+                        { label: '舒張壓', data: ds.map(l => l.dia), borderColor: '#10b981', tension: 0.3, pointRadius: 4, borderWidth: 3 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top', labels: { font: { weight: 'bold' } } } } }
+            });
+        }
+
+        function exportCSV() {
+            let csv = "\uFEFF測量時間,時段,收縮壓,舒張壓,脈壓差,脈搏,備註\n";
+            logs.forEach(l => csv += `${l.displayTime},${l.tag},${l.sys},${l.dia},${l.pp},${l.pulse},${l.note}\n`);
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob); link.download = `心安應援團_數據日誌.csv`; link.click();
+        }
+
+        initAutoSetup();
+    </script>
+</body>
+</html>
